@@ -15,6 +15,10 @@ setup(
             'share/' + package_name,
             ['package.xml'],
         ),
+        (
+            'share/' + package_name + '/config',
+            ['config/destinations.yaml'],
+        ),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -27,6 +31,7 @@ setup(
         'console_scripts': [
             'delivery_navigator = delivery_robot_nav.delivery_navigator:main',
             'delivery_mission = delivery_robot_nav.delivery_mission:main',
+            'multi_stop_delivery = delivery_robot_nav.multi_stop_delivery:main',
         ],
     },
 )
