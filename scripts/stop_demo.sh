@@ -1,41 +1,42 @@
 #!/usr/bin/env bash
 
-# Stop only processes used by the delivery-robot demo.
+set +e
 
-ros2 topic pub \
-  --once \
-  /cmd_vel \
-  geometry_msgs/msg/Twist \
-  "{}" >/dev/null 2>&1 || true
+if [ -f /opt/ros/jazzy/setup.bash ]; then
+    source /opt/ros/jazzy/setup.bash
+fi
 
-pkill -f \
-  '[m]ulti_stop_delivery' \
-  2>/dev/null || true
+# Best-effort stop command. Never allow ROS CLI to block cleanup.
+timeout 2 ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist "{}" >/dev/null 2>&1 || true
 
-pkill -f \
-  '[n]avigation_launch.py' \
-  2>/dev/null || true
+PATTERNS=(
+    "[m]ulti_stop_delivery"
+    "[n]avigation_launch.py"
+    "[l]ifecycle_manager_navigation"
+    "[c]ontroller_server"
+    "[p]lanner_server"
+    "[b]ehavior_server"
+    "[b]t_navigator"
+    "[s]moother_server"
+    "[v]elocity_smoother"
+    "[c]ollision_monitor"
+    "[m]ap_server"
+    "[s]tatic_transform_publisher.*map.*odom"
+    "[r]os_gz_bridge"
+    "[r]obot_state_publisher"
+    "[d]elivery_robot_description.*sim.launch.py"
+    "[g]z sim"
+)
 
-pkill -f \
-  '/opt/ros/jazzy/lib/nav2_' \
-  2>/dev/null || true
+for P in "${PATTERNS[@]}"; do
+    pkill -TERM -f "$P" 2>/dev/null || true
+done
 
-pkill -f \
-  '[m]ap_server' \
-  2>/dev/null || true
+sleep 2
 
-pkill -f \
-  '[s]tatic_transform_publisher.*map.*odom' \
-  2>/dev/null || true
-
-pkill -f \
-  '[d]elivery_robot_description.*sim.launch.py' \
-  2>/dev/null || true
-
-pkill -f \
-  '[g]z sim' \
-  2>/dev/null || true
-
-sleep 3
+for P in "${PATTERNS[@]}"; do
+    pkill -KILL -f "$P" 2>/dev/null || true
+done
 
 echo "Delivery demo processes stopped."
+exit 0

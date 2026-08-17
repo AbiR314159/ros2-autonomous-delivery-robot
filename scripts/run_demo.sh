@@ -49,6 +49,29 @@ wait_for_topic()
 }
 
 
+wait_for_map_tf()
+{
+    for ATTEMPT in $(seq 1 30)
+    do
+        TF_OUTPUT=$(timeout 2 \
+            ros2 run tf2_ros tf2_echo \
+            map base_link \
+            2>&1 || true)
+
+        if echo "$TF_OUTPUT" | grep -q "Translation:"
+        then
+            echo "TF map -> base_link: READY"
+            return 0
+        fi
+
+        sleep 1
+    done
+
+    echo "TF map -> base_link: FAILED"
+    return 1
+}
+
+
 wait_for_nav2()
 {
     for ATTEMPT in $(seq 1 30)
@@ -174,6 +197,16 @@ ros2 lifecycle set \
 if ! wait_for_topic /map "Navigation map"
 then
     echo "See /tmp/delivery_robot_map.log"
+    exit 1
+fi
+
+
+if ! wait_for_map_tf
+then
+    echo "TF chain did not become available."
+    echo "See:"
+    echo "  /tmp/delivery_robot_tf.log"
+    echo "  /tmp/delivery_robot_sim.log"
     exit 1
 fi
 
