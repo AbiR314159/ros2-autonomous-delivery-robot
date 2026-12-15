@@ -9,6 +9,7 @@ from ament_index_python.packages import get_package_share_directory
 from action_msgs.msg import GoalStatus
 from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionClient
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
 
@@ -25,6 +26,9 @@ class MultiStopDelivery(Node):
             for stop in route_text.split(',')
             if stop.strip()
         ]
+
+        if not self.route:
+            raise ValueError('Route must contain at least one destination')
 
         config_path = os.path.join(
             get_package_share_directory('delivery_robot_nav'),
@@ -50,15 +54,23 @@ class MultiStopDelivery(Node):
         self.current_index = 0
         self.last_feedback_time = 0.0
         self.wait_timer = None
+        self.completed = False
 
+    def start(self):
         self.get_logger().info('Waiting for Nav2...')
-        self.client.wait_for_server()
+        if not self.client.wait_for_server(timeout_sec=15.0):
+            self.fail('Nav2 action server was unavailable for 15 seconds')
+            return
 
         self.get_logger().info(
             'Mission route: ' + ' -> '.join(self.route)
         )
 
         self.send_current_goal()
+
+    def fail(self, message):
+        self.get_logger().error(message)
+        self.context.try_shutdown()
 
     def send_current_goal(self):
         name = self.route[self.current_index]
@@ -94,11 +106,14 @@ class MultiStopDelivery(Node):
         )
 
     def goal_response_callback(self, future):
-        goal_handle = future.result()
+        try:
+            goal_handle = future.result()
+        except Exception as exc:
+            self.fail(f'Could not send navigation goal: {exc}')
+            return
 
         if not goal_handle.accepted:
-            self.get_logger().error('Goal rejected')
-            rclpy.shutdown()
+            self.fail(f'Nav2 rejected goal for {self.route[self.current_index]}')
             return
 
         self.get_logger().info('Goal accepted')
@@ -125,14 +140,15 @@ class MultiStopDelivery(Node):
             self.last_feedback_time = now
 
     def result_callback(self, future):
-        wrapped_result = future.result()
+        try:
+            wrapped_result = future.result()
+        except Exception as exc:
+            self.fail(f'Could not read navigation result: {exc}')
+            return
 
         if wrapped_result.status != GoalStatus.STATUS_SUCCEEDED:
-            self.get_logger().error(
-                f'Navigation failed with status '
-                f'{wrapped_result.status}'
-            )
-            rclpy.shutdown()
+            name = self.route[self.current_index]
+            self.fail(f'Navigation to {name} failed with status {wrapped_result.status}')
             return
 
         name = self.route[self.current_index]
@@ -147,7 +163,8 @@ class MultiStopDelivery(Node):
             self.get_logger().info(
                 'MULTI-STOP DELIVERY COMPLETE'
             )
-            rclpy.shutdown()
+            self.completed = True
+            self.context.try_shutdown()
             return
 
         self.get_logger().info(
@@ -166,17 +183,23 @@ class MultiStopDelivery(Node):
 
 def main(args=None):
     rclpy.init(args=args)
-
-    node = MultiStopDelivery()
+    node = None
 
     try:
-        rclpy.spin(node)
+        node = MultiStopDelivery()
+        node.start()
+        if rclpy.ok():
+            rclpy.spin(node)
+    except (ExternalShutdownException, KeyboardInterrupt):
+        pass
     finally:
-        node.destroy_node()
-
+        if node is not None:
+            node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
 
+    return 0 if node is not None and node.completed else 1
+
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

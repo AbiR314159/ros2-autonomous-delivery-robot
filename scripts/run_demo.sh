@@ -94,9 +94,9 @@ wait_for_nav2()
             2>/dev/null || true
         )
 
-        if echo "$PLANNER" | grep -q "active" && \
-           echo "$CONTROLLER" | grep -q "active" && \
-           echo "$BT" | grep -q "active"
+        if echo "$PLANNER" | grep -Eq '^active[[:space:]]+\[3\][[:space:]]*$' && \
+           echo "$CONTROLLER" | grep -Eq '^active[[:space:]]+\[3\][[:space:]]*$' && \
+           echo "$BT" | grep -Eq '^active[[:space:]]+\[3\][[:space:]]*$'
         then
             echo "Nav2: READY"
             return 0
@@ -291,16 +291,14 @@ echo
 echo "[7/7] Running delivery mission"
 echo
 
-ros2 run \
+if ros2 run \
   delivery_robot_nav \
   multi_stop_delivery \
   --ros-args \
   -p route:="room_a,room_b,home" \
   2>&1 \
-  | tee /tmp/delivery_robot_mission.log
-
-
-if grep -q \
+  | tee /tmp/delivery_robot_mission.log &&
+    grep -q \
   "MULTI-STOP DELIVERY COMPLETE" \
   /tmp/delivery_robot_mission.log
 then
