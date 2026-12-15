@@ -157,7 +157,8 @@ Tested with **Ubuntu 24.04 ARM64**, **ROS 2 Jazzy**, and **Gazebo Harmonic**.
 Build the workspace:
 
 ```bash
-cd ~/delivery_robot_ws
+git clone https://github.com/AbiR314159/ros2-autonomous-delivery-robot.git
+cd ros2-autonomous-delivery-robot
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install
 source install/setup.bash
@@ -170,6 +171,11 @@ Run the complete autonomous demo:
 ```
 
 The script performs a clean startup, launches Gazebo and the navigation stack, verifies required topics/TF/Nav2 readiness, moves the robot to its start position, and runs the complete delivery mission.
+
+If Nav2 rejects, aborts, or cancels a mission goal, the mission stops at that
+destination and the demo exits with an error. Check
+`/tmp/delivery_robot_mission.log` for the failed destination and
+`/tmp/delivery_robot_nav.log` for Nav2 diagnostics.
 
 Stop all demo processes:
 
